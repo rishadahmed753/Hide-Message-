@@ -1,0 +1,1204 @@
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+#ifdef _WIN32
+    #include <windows.h>
+    #define CLEAR_SCREEN() system("cls")
+#else
+    #include <unistd.h>
+    #define CLEAR_SCREEN() system("clear")
+#endif
+
+#define MAX_MSG 1024
+#define MAX_NODES 512
+#define CODE_MAX 256
+#define MAX_ENCODED_BITS (MAX_MSG * 256)
+
+#define MAX_USERNAME 50
+#define MAX_PASSWORD 50
+#define MAX_ATTEMPTS 3
+
+/* ============================================================
+   USER STRUCTURE
+   ============================================================ */
+
+typedef struct
+{
+    char username[MAX_USERNAME];
+    char password[MAX_PASSWORD];
+    int isLoggedIn;
+} User;
+
+User currentUser = {"", "", 0};
+
+/* ============================================================
+   HUFFMAN STRUCTURE
+   ============================================================ */
+
+struct HuffNode
+{
+    unsigned char data;
+    int freq;
+    int left;
+    int right;
+};
+
+struct HuffNode nodePool[MAX_NODES];
+
+int nodeCount;
+
+int freqTable[256];
+char codes[256][CODE_MAX];
+
+/* ============================================================
+   UI FUNCTIONS
+   ============================================================ */
+
+void printLine(int length)
+{
+    int i;
+
+    for (i = 0; i < length; i++)
+        printf("-");
+
+    printf("\n");
+}
+
+void printCentered(const char *text, int width)
+{
+    int len = (int)strlen(text);
+    int padding = (width - len) / 2;
+    int i;
+
+    if (padding < 0)
+        padding = 0;
+
+    printf("|");
+
+    for (i = 0; i < padding; i++)
+        printf(" ");
+
+    printf("%s", text);
+
+    for (i = 0; i < width - len - padding; i++)
+        printf(" ");
+
+    printf("|\n");
+}
+
+/* ============================================================
+   PAGE CHANGING SYSTEM
+   ============================================================ */
+
+void changePage(const char *pageName)
+{
+    CLEAR_SCREEN();
+
+    printf("\n");
+
+    printLine(60);
+
+    printCentered("HIDE YOUR MESSAGE", 58);
+    printCentered(pageName, 58);
+
+    printLine(60);
+
+    printf("\n");
+}
+
+void loadingEffect(void)
+{
+#ifdef _WIN32
+    Sleep(700);
+#else
+    sleep(1);
+#endif
+}
+
+/* ============================================================
+   WELCOME PAGE
+   ============================================================ */
+
+void welcomePage(void)
+{
+    CLEAR_SCREEN();
+
+    printf("\n");
+
+    printLine(60);
+
+    printCentered("", 58);
+    printCentered("HIDE YOUR MESSAGE", 58);
+    printCentered("Huffman Compression System", 58);
+    printCentered("", 58);
+    printCentered("Welcome to the Application", 58);
+    printCentered("", 58);
+
+    printLine(60);
+
+    printf("\n");
+
+    printf("  Loading Application");
+
+    fflush(stdout);
+
+#ifdef _WIN32
+    Sleep(300);
+#else
+    sleep(1);
+#endif
+
+    printf(".");
+
+    fflush(stdout);
+
+#ifdef _WIN32
+    Sleep(300);
+#else
+    sleep(1);
+#endif
+
+    printf(".");
+
+    fflush(stdout);
+
+#ifdef _WIN32
+    Sleep(300);
+#else
+    sleep(1);
+#endif
+
+    printf(".\n");
+
+    loadingEffect();
+}
+
+/* ============================================================
+   LOGIN SYSTEM
+   ============================================================ */
+
+int loginSystem(void)
+{
+    char username[MAX_USERNAME];
+    char password[MAX_PASSWORD];
+
+    int attempts = 0;
+
+    const char *validUsers[][2] =
+    {
+        {"admin", "admin123"},
+        {"user1", "pass123"},
+        {"easin", "rishad"},
+        {"", ""}
+    };
+
+    while (attempts < MAX_ATTEMPTS)
+    {
+        changePage("LOGIN REQUIRED");
+
+        printf("  Attempt %d of %d\n",
+               attempts + 1,
+               MAX_ATTEMPTS);
+
+        printf("\n");
+
+        printf("  Username: ");
+
+        if (fgets(username,
+                  MAX_USERNAME,
+                  stdin) == NULL)
+        {
+            return 0;
+        }
+
+        username[strcspn(username, "\n")] = '\0';
+
+        printf("  Password: ");
+
+        if (fgets(password,
+                  MAX_PASSWORD,
+                  stdin) == NULL)
+        {
+            return 0;
+        }
+
+        password[strcspn(password, "\n")] = '\0';
+
+        int found = 0;
+        int i;
+
+        for (i = 0;
+             validUsers[i][0][0] != '\0';
+             i++)
+        {
+            if (strcmp(username, validUsers[i][0]) == 0 &&
+                strcmp(password, validUsers[i][1]) == 0)
+            {
+                found = 1;
+                break;
+            }
+        }
+
+        if (found)
+        {
+            strcpy(currentUser.username, username);
+            strcpy(currentUser.password, password);
+
+            currentUser.isLoggedIn = 1;
+
+            printf("\n");
+
+            printLine(50);
+
+            printf("  [SUCCESS] Login Successful!\n");
+            printf("  Welcome, %s!\n",
+                   currentUser.username);
+
+            printLine(50);
+
+            loadingEffect();
+
+            return 1;
+        }
+
+        attempts++;
+
+        printf("\n");
+
+        printf("  [ERROR] Invalid username or password!\n");
+
+        if (attempts < MAX_ATTEMPTS)
+        {
+            printf("  Press Enter to try again...");
+            getchar();
+        }
+    }
+
+    changePage("ACCESS DENIED");
+
+    printf("  [ERROR] Too many failed login attempts!\n");
+    printf("  Maximum attempts: %d\n",
+           MAX_ATTEMPTS);
+
+    printf("\n  Application locked.\n");
+
+    loadingEffect();
+
+    return 0;
+}
+
+/* ============================================================
+   MAIN APPLICATION PAGE
+   ============================================================ */
+
+void mainApplicationPage(void)
+{
+    CLEAR_SCREEN();
+
+    printf("\n");
+
+    printLine(60);
+
+    printf("|  Welcome, %-47s |\n",
+           currentUser.username);
+
+    printLine(60);
+
+    printf("|                 HIDE YOUR MESSAGE                   |\n");
+    printf("|               HUFFMAN COMPRESSION                   |\n");
+
+    printLine(60);
+
+    printf("|  1. Sender Mode                                     |\n");
+    printf("|  2. Logout & Exit                                   |\n");
+
+    printLine(60);
+}
+
+/* ============================================================
+   HUFFMAN FUNCTIONS
+   ============================================================ */
+
+int createNode(unsigned char data,
+               int freq,
+               int left,
+               int right)
+{
+    if (nodeCount >= MAX_NODES)
+        return -1;
+
+    int idx = nodeCount++;
+
+    nodePool[idx].data = data;
+    nodePool[idx].freq = freq;
+    nodePool[idx].left = left;
+    nodePool[idx].right = right;
+
+    return idx;
+}
+
+void resetState(void)
+{
+    int i;
+
+    for (i = 0; i < 256; i++)
+    {
+        freqTable[i] = 0;
+        codes[i][0] = '\0';
+    }
+
+    nodeCount = 0;
+}
+
+void buildCodes(int rootIdx,
+                int arr[],
+                int top)
+{
+    if (nodePool[rootIdx].left == -1 &&
+        nodePool[rootIdx].right == -1)
+    {
+        if (top == 0)
+        {
+            codes[nodePool[rootIdx].data][0] = '0';
+            codes[nodePool[rootIdx].data][1] = '\0';
+
+            return;
+        }
+
+        int i;
+
+        for (i = 0; i < top; i++)
+        {
+            codes[nodePool[rootIdx].data][i] =
+                arr[i] + '0';
+        }
+
+        codes[nodePool[rootIdx].data][top] = '\0';
+
+        return;
+    }
+
+    if (nodePool[rootIdx].left != -1)
+    {
+        arr[top] = 0;
+
+        buildCodes(nodePool[rootIdx].left,
+                   arr,
+                   top + 1);
+    }
+
+    if (nodePool[rootIdx].right != -1)
+    {
+        arr[top] = 1;
+
+        buildCodes(nodePool[rootIdx].right,
+                   arr,
+                   top + 1);
+    }
+}
+
+void insertMinHeap(int heap[],
+                   int *size,
+                   int nodeIdx)
+{
+    int i = (*size)++;
+
+    while (i > 0 &&
+           nodePool[nodeIdx].freq <
+           nodePool[heap[(i - 1) / 2]].freq)
+    {
+        heap[i] =
+            heap[(i - 1) / 2];
+
+        i = (i - 1) / 2;
+    }
+
+    heap[i] = nodeIdx;
+}
+
+int extractMin(int heap[],
+               int *size)
+{
+    if (*size <= 0)
+        return -1;
+
+    int min = heap[0];
+
+    (*size)--;
+
+    if (*size == 0)
+        return min;
+
+    heap[0] = heap[*size];
+
+    int i = 0;
+
+    while (1)
+    {
+        int smallest = i;
+
+        int left = 2 * i + 1;
+        int right = 2 * i + 2;
+
+        if (left < *size &&
+            nodePool[heap[left]].freq <
+            nodePool[heap[smallest]].freq)
+        {
+            smallest = left;
+        }
+
+        if (right < *size &&
+            nodePool[heap[right]].freq <
+            nodePool[heap[smallest]].freq)
+        {
+            smallest = right;
+        }
+
+        if (smallest != i)
+        {
+            int temp = heap[i];
+
+            heap[i] =
+                heap[smallest];
+
+            heap[smallest] =
+                temp;
+
+            i = smallest;
+        }
+        else
+        {
+            break;
+        }
+    }
+
+    return min;
+}
+
+int buildHuffmanTree(void)
+{
+    int heap[256];
+    int heapSize = 0;
+
+    int i;
+
+    /*
+       IMPORTANT:
+       Do NOT call resetState() here.
+       freqTable has already been created
+       inside sender mode.
+    */
+
+    for (i = 0; i < 256; i++)
+    {
+        if (freqTable[i] > 0)
+        {
+            int idx =
+                createNode(
+                    (unsigned char)i,
+                    freqTable[i],
+                    -1,
+                    -1
+                );
+
+            if (idx == -1)
+                return -1;
+
+            insertMinHeap(
+                heap,
+                &heapSize,
+                idx
+            );
+        }
+    }
+
+    if (heapSize == 0)
+        return -1;
+
+    while (heapSize > 1)
+    {
+        int left =
+            extractMin(heap,
+                       &heapSize);
+
+        int right =
+            extractMin(heap,
+                       &heapSize);
+
+        if (left == -1 || right == -1)
+            return -1;
+
+        int parent =
+            createNode(
+                '$',
+                nodePool[left].freq +
+                nodePool[right].freq,
+                left,
+                right
+            );
+
+        if (parent == -1)
+            return -1;
+
+        insertMinHeap(
+            heap,
+            &heapSize,
+            parent
+        );
+    }
+
+    return heap[0];
+}
+
+/* ============================================================
+   SENDER MODE
+   ============================================================ */
+
+void sendMode(void)
+{
+    changePage("SENDER MODE");
+
+    char msg[MAX_MSG];
+
+    printf("  Enter your message:\n  ");
+
+    if (fgets(msg,
+              MAX_MSG,
+              stdin) == NULL)
+    {
+        return;
+    }
+
+    msg[strcspn(msg, "\n")] = '\0';
+
+    if (strlen(msg) == 0)
+    {
+        printf("\n");
+        printf("  [ERROR] Message cannot be empty.\n");
+
+        printf("\n  Press Enter to continue...");
+        getchar();
+
+        return;
+    }
+
+    /* ========================================================
+       PASSWORD FOR THIS MESSAGE
+       ======================================================== */
+
+    char encodePassword[MAX_PASSWORD];
+
+    printf("\n");
+    printf("  Enter password for this message: ");
+
+    if (fgets(encodePassword,
+              MAX_PASSWORD,
+              stdin) == NULL)
+    {
+        return;
+    }
+
+    encodePassword[strcspn(
+        encodePassword,
+        "\n"
+    )] = '\0';
+
+    if (strlen(encodePassword) == 0)
+    {
+        printf("\n");
+        printf("  [ERROR] Password cannot be empty.\n");
+
+        printf("\n  Press Enter to continue...");
+        getchar();
+
+        return;
+    }
+
+    /* ========================================================
+       BUILD FREQUENCY TABLE
+       ======================================================== */
+
+    resetState();
+
+    int i;
+
+    for (i = 0;
+         msg[i] != '\0';
+         i++)
+    {
+        freqTable[
+            (unsigned char)msg[i]
+        ]++;
+    }
+
+    /* ========================================================
+       BUILD HUFFMAN TREE
+       ======================================================== */
+
+    int rootIdx =
+        buildHuffmanTree();
+
+    if (rootIdx == -1)
+    {
+        printf("\n");
+        printf("  [ERROR] Could not build Huffman tree.\n");
+
+        printf("\n  Press Enter to continue...");
+        getchar();
+
+        return;
+    }
+
+    int arr[CODE_MAX];
+
+    buildCodes(
+        rootIdx,
+        arr,
+        0
+    );
+
+    /* ========================================================
+       ENCODING
+       ======================================================== */
+
+    printf("\n");
+
+    printLine(50);
+
+    printf("|             ENCODING PROCESS             |\n");
+
+    printLine(50);
+
+    static char encodedBits[MAX_ENCODED_BITS];
+
+    int pos = 0;
+
+    for (i = 0;
+         msg[i] != '\0';
+         i++)
+    {
+        unsigned char c =
+            (unsigned char)msg[i];
+
+        const char *code =
+            codes[c];
+
+        if (c == ' ')
+        {
+            printf(
+                "| [SPACE] -> %-30s |\n",
+                code
+            );
+        }
+        else
+        {
+            printf(
+                "| %c -> %-34s |\n",
+                c,
+                code
+            );
+        }
+
+        int j;
+
+        for (j = 0;
+             code[j] != '\0';
+             j++)
+        {
+            encodedBits[pos++] =
+                code[j];
+        }
+    }
+
+    encodedBits[pos] = '\0';
+
+    printLine(50);
+
+    /* ========================================================
+       COMPRESSION STATISTICS
+       ======================================================== */
+
+    int totalBits = pos;
+
+    int origBits =
+        (int)strlen(msg) * 8;
+
+    printf("\n");
+
+    printf(
+        "  Full Encoded Bitstream:\n"
+    );
+
+    printf(
+        "  %s\n",
+        encodedBits
+    );
+
+    printf("\n");
+
+    printLine(50);
+
+    printf(
+        "|          COMPRESSION STATISTICS          |\n"
+    );
+
+    printLine(50);
+
+    printf(
+        "  Original Message: %s\n",
+        msg
+    );
+
+    printf(
+        "  Original Size: %d bits\n",
+        origBits
+    );
+
+    printf(
+        "  Huffman Encoded Size: %d bits\n",
+        totalBits
+    );
+
+    int saved =
+        origBits - totalBits;
+
+    printf(
+        "  Space Saved: %d bits\n",
+        saved
+    );
+
+    if (origBits > 0)
+    {
+        printf(
+            "  Compression: %.2f%%\n",
+            (float)saved /
+            origBits * 100
+        );
+    }
+    else
+    {
+        printf(
+            "  Compression: N/A\n"
+        );
+    }
+
+    printLine(50);
+
+    /* ========================================================
+       ASK FOR RECEIVER
+       ======================================================== */
+
+    printf(
+        "\nDo you want to decode these as Receiver? (y/n): "
+    );
+
+    char ans;
+
+    scanf(" %c", &ans);
+
+    getchar();
+
+    if (ans != 'y' && ans != 'Y')
+    {
+        printf("\n");
+        printf("  Encoding completed successfully.\n");
+
+        printf(
+            "\n  Press Enter to return to main menu..."
+        );
+
+        getchar();
+
+        return;
+    }
+
+    /* ========================================================
+       PASSWORD VERIFICATION
+       ======================================================== */
+
+    char decodePassword[MAX_PASSWORD];
+
+    printf("\n");
+    printf("  Enter password to decode: ");
+
+    if (fgets(decodePassword,
+              MAX_PASSWORD,
+              stdin) == NULL)
+    {
+        return;
+    }
+
+    decodePassword[strcspn(
+        decodePassword,
+        "\n"
+    )] = '\0';
+
+    /* Compare passwords */
+
+    if (strcmp(encodePassword,
+               decodePassword) != 0)
+    {
+        printf("\n");
+
+        printLine(55);
+
+        printf(
+            "|              ACCESS DENIED              |\n"
+        );
+
+        printLine(55);
+
+        printf("\n");
+
+        printf(
+            "  [ERROR] Incorrect password!\n"
+        );
+
+        printf(
+            "  Message cannot be decoded.\n"
+        );
+
+        printf(
+            "\n  Press Enter to return to main menu..."
+        );
+
+        getchar();
+
+        return;
+    }
+
+    /* ========================================================
+       PASSWORD CORRECT
+       ======================================================== */
+
+    printf("\n");
+
+    printf(
+        "  [SUCCESS] Password verified!\n"
+    );
+
+    printf(
+        "  Starting decoding process...\n"
+    );
+
+    loadingEffect();
+
+    /* ========================================================
+       RECEIVER MODE
+       ======================================================== */
+
+    changePage("RECEIVER MODE");
+
+    printf(
+        "--- Decoding Process ---\n\n"
+    );
+
+    char output[MAX_MSG];
+
+    int outPos = 0;
+
+    int currentNode =
+        rootIdx;
+
+    int bitLen =
+        (int)strlen(encodedBits);
+
+    /* ========================================================
+       SINGLE CHARACTER MESSAGE
+       ======================================================== */
+
+    if (nodePool[currentNode].left == -1 &&
+        nodePool[currentNode].right == -1)
+    {
+        for (i = 0;
+             i < (int)strlen(msg);
+             i++)
+        {
+            output[outPos++] =
+                nodePool[currentNode].data;
+
+            printf(
+                "0 -> %c\n",
+                nodePool[currentNode].data
+            );
+        }
+    }
+
+    /* ========================================================
+       NORMAL HUFFMAN DECODING
+       ======================================================== */
+
+    else
+    {
+        int idx = 0;
+
+        int debugIdx = 0;
+
+        char debugBits[CODE_MAX + 1] = "";
+
+        while (outPos < (int)strlen(msg) &&
+               idx < bitLen)
+        {
+            char bit =
+                encodedBits[idx];
+
+            debugBits[debugIdx++] =
+                bit;
+
+            debugBits[debugIdx] =
+                '\0';
+
+            if (bit == '0')
+            {
+                currentNode =
+                    nodePool[currentNode].left;
+            }
+            else if (bit == '1')
+            {
+                currentNode =
+                    nodePool[currentNode].right;
+            }
+            else
+            {
+                printf(
+                    "  [ERROR] Invalid encoded bit.\n"
+                );
+
+                break;
+            }
+
+            if (currentNode == -1)
+            {
+                printf(
+                    "  [ERROR] Invalid Huffman path.\n"
+                );
+
+                break;
+            }
+
+            if (nodePool[currentNode].left == -1 &&
+                nodePool[currentNode].right == -1)
+            {
+                output[outPos++] =
+                    nodePool[currentNode].data;
+
+                if (nodePool[currentNode].data == ' ')
+                {
+                    printf(
+                        "%s -> [SPACE]\n",
+                        debugBits
+                    );
+                }
+                else
+                {
+                    printf(
+                        "%s -> %c\n",
+                        debugBits,
+                        nodePool[currentNode].data
+                    );
+                }
+
+                debugIdx = 0;
+
+                debugBits[0] = '\0';
+
+                currentNode =
+                    rootIdx;
+            }
+
+            idx++;
+        }
+    }
+
+    output[outPos] = '\0';
+
+    /* ========================================================
+       SHOW RECOVERED MESSAGE
+       ======================================================== */
+
+    printf("\n");
+
+    printLine(60);
+
+    printf(
+        "|                 RECOVERED MESSAGE                 |\n"
+    );
+
+    printLine(60);
+
+    printf(
+        "|  %-56s |\n",
+        output
+    );
+
+    printLine(60);
+
+    printf("\n");
+
+    /* ========================================================
+       VERIFY MESSAGE
+       ======================================================== */
+
+    if (strcmp(output, msg) == 0)
+    {
+        printf(
+            "  [SUCCESS] Message successfully recovered!\n"
+        );
+
+        printf(
+            "  Password verified successfully.\n"
+        );
+    }
+    else
+    {
+        printf(
+            "  [WARNING] Recovered message does not match.\n"
+        );
+    }
+
+    printf(
+        "\n  Press Enter to return to main menu..."
+    );
+
+    getchar();
+}
+
+/* ============================================================
+   LOGOUT PAGE
+   ============================================================ */
+
+void logoutPage(void)
+{
+    CLEAR_SCREEN();
+
+    printf("\n");
+
+    printLine(60);
+
+    printCentered(
+        "THANK YOU FOR USING",
+        58
+    );
+
+    printCentered(
+        "HIDE YOUR MESSAGE",
+        58
+    );
+
+    printLine(60);
+
+    printf("\n");
+
+    printf(
+        "  User: %s\n",
+        currentUser.username
+    );
+
+    printf(
+        "  Logged out successfully.\n"
+    );
+
+    printf("\n");
+
+    printLine(60);
+
+    loadingEffect();
+}
+
+/* ============================================================
+   MAIN FUNCTION
+   ============================================================ */
+
+int main(void)
+{
+    /* ========================================================
+       WELCOME PAGE
+       ======================================================== */
+
+    welcomePage();
+
+    /* ========================================================
+       LOGIN
+       ======================================================== */
+
+    if (!loginSystem())
+    {
+        CLEAR_SCREEN();
+
+        printf("\n");
+
+        printLine(60);
+
+        printCentered(
+            "LOGIN FAILED",
+            58
+        );
+
+        printLine(60);
+
+        printf("\n");
+
+        printf(
+            "  Exiting application...\n"
+        );
+
+        return 1;
+    }
+
+    /* ========================================================
+       MAIN APPLICATION LOOP
+       ======================================================== */
+
+    while (1)
+    {
+        char choice;
+
+        mainApplicationPage();
+
+        printf(
+            "\n  Enter your choice (1-2): "
+        );
+
+        scanf(" %c", &choice);
+
+        getchar();
+
+        switch (choice)
+        {
+            case '1':
+
+                sendMode();
+
+                break;
+
+            case '2':
+
+                currentUser.isLoggedIn = 0;
+
+                logoutPage();
+
+                return 0;
+
+            default:
+
+                printf(
+                    "\n  [ERROR] Invalid choice!\n"
+                );
+
+                printf(
+                    "  Please enter 1 or 2.\n"
+                );
+
+                printf(
+                    "\n  Press Enter to continue..."
+                );
+
+                getchar();
+
+                break;
+        }
+    }
+
+    return 0;
+}
