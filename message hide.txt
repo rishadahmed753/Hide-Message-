@@ -1,0 +1,1053 @@
+#define _CRT_SECURE_NO_WARNINGS
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <limits.h>
+#include <time.h>
+
+#ifdef _WIN32
+    #include <windows.h>
+    #define CLEAR_SCREEN() system("cls")
+#else
+    #include <unistd.h>
+    #define CLEAR_SCREEN() system("clear")
+#endif
+
+#define MAX_CHARS 256
+#define MAX_CODE_LEN 256
+#define MAX_MSG_LEN 10000
+#define MAX_ENCODED_LEN (MAX_MSG_LEN * 20)
+#define MAX_USERNAME 50
+#define MAX_PASSWORD 50
+#define MAX_ATTEMPTS 3
+
+// ============================================
+// HUFFMAN TREE NODE
+// ============================================
+typedef struct HuffmanNode {
+    char data;
+    int frequency;
+    struct HuffmanNode* left;
+    struct HuffmanNode* right;
+} HuffmanNode;
+
+// ============================================
+// MIN-HEAP
+// ============================================
+typedef struct {
+    HuffmanNode** array;
+    int size;
+    int capacity;
+} MinHeap;
+
+// ============================================
+// CODE TABLE
+// ============================================
+typedef struct {
+    char code[MAX_CODE_LEN];
+    int length;
+} CodeEntry;
+
+// ============================================
+// USER STRUCTURE
+// ============================================
+typedef struct {
+    char username[MAX_USERNAME];
+    char password[MAX_PASSWORD];
+    int isLoggedIn;
+} User;
+
+// ============================================
+// GLOBAL VARIABLES
+// ============================================
+User currentUser = {"", "", 0};
+
+// ============================================
+// PROTOTYPES
+// ============================================
+HuffmanNode* createNode(char data, int freq);
+MinHeap* createMinHeap(int capacity);
+void swapNodes(HuffmanNode** a, HuffmanNode** b);
+void minHeapify(MinHeap* heap, int index);
+int isSizeOne(MinHeap* heap);
+HuffmanNode* extractMin(MinHeap* heap);
+void insertMinHeap(MinHeap* heap, HuffmanNode* node);
+void buildMinHeap(MinHeap* heap);
+HuffmanNode* buildHuffmanTree(int freq[]);
+void generateCodes(HuffmanNode* root, char* code, int depth, CodeEntry codes[]);
+void freeTree(HuffmanNode* root);
+int encodeMessage(const char* message, char* encoded, CodeEntry codes[]);
+int decodeMessage(const char* encoded, HuffmanNode* root, char* decoded);
+void displayTree(HuffmanNode* root, int level);
+void printCodes(CodeEntry codes[], int freq[]);
+void printHeader(const char* title);
+void clearInputBuffer();
+void calculateCompression(const char* original, const char* encoded);
+void senderMode();
+void receiverMode();
+void comparisonMode();
+int safeScanfInt(const char* prompt, int min, int max);
+void safeFgets(char* buffer, int size, const char* prompt);
+int validateCodes(CodeEntry codes[], int numChars);
+HuffmanNode* rebuildTreeFromCodes(CodeEntry codes[], int numChars);
+int loginSystem();
+void pageTransition(const char* pageName);
+void displayMainMenu();
+void displayWelcomeBanner();
+
+// ============================================
+// UI FUNCTIONS (Simple ASCII only)
+// ============================================
+
+void printLine(int length) {
+    for (int i = 0; i < length; i++) {
+        printf("-");
+    }
+    printf("\n");
+}
+
+void printCentered(const char* text, int width) {
+    int len = strlen(text);
+    int padding = (width - len) / 2;
+    if (padding < 0) padding = 0;
+    printf("|");
+    for (int i = 0; i < padding; i++) printf(" ");
+    printf("%s", text);
+    for (int i = 0; i < width - len - padding; i++) printf(" ");
+    printf("|\n");
+}
+
+void pageTransition(const char* pageName) {
+    CLEAR_SCREEN();
+    printf("\n");
+    printLine(60);
+    printCentered("HIDE YOUR MESSAGE - GROUP 2", 58);
+    printCentered(pageName, 58);
+    printLine(60);
+    printf("\n");
+}
+
+void displayWelcomeBanner() {
+    CLEAR_SCREEN();
+    printf("\n");
+    printLine(60);
+    printCentered("", 58);
+    printCentered("HIDE YOUR MESSAGE", 58);
+    printCentered("GROUP 2", 58);
+    printCentered("", 58);
+    printCentered("Huffman Coding Based Message Encoding", 58);
+    printCentered("& Compression System", 58);
+    printCentered("", 58);
+    printCentered("TEAM MEMBERS:", 58);
+    printCentered("  Easin Farhad Rishad (252-15-757)", 58);
+    printCentered("  Abdullah Al Jihad (252-15-733)", 58);
+    printCentered("  Musa Kally Mullah (252-15-757)", 58);
+    printCentered("  Sneha Hazra (252-15-757)", 58);
+    printCentered("  Ranggon Saha Riti (252-15-787)", 58);
+    printCentered("", 58);
+    printLine(60);
+    printf("\n");
+    printf("  Loading System...\n");
+    #ifdef _WIN32
+        Sleep(1000);
+    #else
+        sleep(1);
+    #endif
+}
+
+// ============================================
+// LOGIN SYSTEM
+// ============================================
+
+int loginSystem() {
+    char username[MAX_USERNAME];
+    char password[MAX_PASSWORD];
+    int attempts = 0;
+
+    const char* validUsers[][2] = {
+        {"admin", "admin123"},
+        {"user1", "pass123"},
+        {"easin", "rishad"},
+        {"", ""}
+    };
+
+    while (attempts < MAX_ATTEMPTS) {
+        CLEAR_SCREEN();
+        printf("\n");
+        printLine(50);
+        printCentered("LOGIN REQUIRED", 48);
+        printLine(50);
+        printf("\n");
+        printf("  Attempt %d of %d\n", attempts + 1, MAX_ATTEMPTS);
+        printf("\n");
+
+        printf("  Username: ");
+        fgets(username, MAX_USERNAME, stdin);
+        username[strcspn(username, "\n")] = '\0';
+
+        printf("  Password: ");
+        fgets(password, MAX_PASSWORD, stdin);
+        password[strcspn(password, "\n")] = '\0';
+
+        int found = 0;
+        for (int i = 0; validUsers[i][0][0] != '\0'; i++) {
+            if (strcmp(username, validUsers[i][0]) == 0 &&
+                strcmp(password, validUsers[i][1]) == 0) {
+                found = 1;
+                break;
+            }
+        }
+
+        if (found) {
+            strcpy(currentUser.username, username);
+            strcpy(currentUser.password, password);
+            currentUser.isLoggedIn = 1;
+
+            printf("\n  [SUCCESS] Login Successful!\n");
+            printf("  Welcome, %s!\n", username);
+            #ifdef _WIN32
+                Sleep(1000);
+            #else
+                sleep(1);
+            #endif
+            return 1;
+        } else {
+            attempts++;
+            printf("\n  [ERROR] Invalid username or password!\n");
+            printf("  Press Enter to try again...");
+            getchar();
+        }
+    }
+
+    printf("\n  [ERROR] Too many failed attempts!\n");
+    printf("  System locked.\n");
+    #ifdef _WIN32
+        Sleep(2000);
+    #else
+        sleep(2);
+    #endif
+    return 0;
+}
+
+// ============================================
+// SAFE INPUT FUNCTIONS
+// ============================================
+
+int safeScanfInt(const char* prompt, int min, int max) {
+    int value;
+    char buffer[100];
+    while (1) {
+        printf("%s", prompt);
+        if (fgets(buffer, sizeof(buffer), stdin) != NULL) {
+            if (sscanf(buffer, "%d", &value) == 1 && value >= min && value <= max) {
+                return value;
+            }
+        }
+        printf("  [ERROR] Please enter a number between %d and %d.\n", min, max);
+    }
+}
+
+void safeFgets(char* buffer, int size, const char* prompt) {
+    printf("%s", prompt);
+    if (fgets(buffer, size, stdin) != NULL) {
+        size_t len = strlen(buffer);
+        if (len > 0 && buffer[len - 1] == '\n') {
+            buffer[len - 1] = '\0';
+        } else if (len == size - 1) {
+            int c;
+            while ((c = getchar()) != '\n' && c != EOF) { }
+        }
+    }
+}
+
+// ============================================
+// VALIDATE HUFFMAN CODES
+// ============================================
+
+int validateCodes(CodeEntry codes[], int numChars) {
+    int validCount = 0;
+
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (codes[i].length > 0) {
+            validCount++;
+            for (int j = i + 1; j < MAX_CHARS; j++) {
+                if (codes[j].length > 0) {
+                    if (strcmp(codes[i].code, codes[j].code) == 0) {
+                        printf("  [ERROR] Duplicate code found! Both '%c' and '%c' have code '%s'\n",
+                               (char)i, (char)j, codes[i].code);
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+
+    if (validCount != numChars) {
+        printf("  [ERROR] Expected %d unique characters, but found %d\n", numChars, validCount);
+        return 0;
+    }
+
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (codes[i].length > 0) {
+            for (int j = 0; j < MAX_CHARS; j++) {
+                if (i != j && codes[j].length > 0) {
+                    int minLen = (codes[i].length < codes[j].length) ? codes[i].length : codes[j].length;
+                    if (strncmp(codes[i].code, codes[j].code, minLen) == 0) {
+                        if (codes[i].length == minLen) {
+                            printf("  [ERROR] Code conflict! '%s' (for '%c') is a prefix of '%s' (for '%c')\n",
+                                   codes[i].code, (char)i, codes[j].code, (char)j);
+                            return 0;
+                        }
+                        if (codes[j].length == minLen) {
+                            printf("  [ERROR] Code conflict! '%s' (for '%c') is a prefix of '%s' (for '%c')\n",
+                                   codes[j].code, (char)j, codes[i].code, (char)i);
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return 1;
+}
+
+// ============================================
+// REBUILD TREE FROM CODES
+// ============================================
+
+HuffmanNode* rebuildTreeFromCodes(CodeEntry codes[], int numChars) {
+    if (numChars <= 0) return NULL;
+
+    if (!validateCodes(codes, numChars)) {
+        return NULL;
+    }
+
+    HuffmanNode* root = createNode('\0', 0);
+    if (root == NULL) return NULL;
+
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (codes[i].length > 0) {
+            HuffmanNode* current = root;
+            char* code = codes[i].code;
+
+            for (int j = 0; j < codes[i].length; j++) {
+                if (code[j] == '0') {
+                    if (current->left == NULL) {
+                        current->left = createNode('\0', 0);
+                        if (current->left == NULL) {
+                            freeTree(root);
+                            return NULL;
+                        }
+                    }
+                    current = current->left;
+                } else if (code[j] == '1') {
+                    if (current->right == NULL) {
+                        current->right = createNode('\0', 0);
+                        if (current->right == NULL) {
+                            freeTree(root);
+                            return NULL;
+                        }
+                    }
+                    current = current->right;
+                }
+            }
+
+            if (current->data != '\0') {
+                printf("  [ERROR] Code conflict - position already taken\n");
+                freeTree(root);
+                return NULL;
+            }
+            current->data = (char)i;
+        }
+    }
+
+    return root;
+}
+
+// ============================================
+// HUFFMAN IMPLEMENTATIONS
+// ============================================
+
+HuffmanNode* createNode(char data, int freq) {
+    HuffmanNode* node = (HuffmanNode*)malloc(sizeof(HuffmanNode));
+    if (node == NULL) {
+        printf("  [ERROR] Memory allocation failed!\n");
+        return NULL;
+    }
+    node->data = data;
+    node->frequency = freq;
+    node->left = NULL;
+    node->right = NULL;
+    return node;
+}
+
+MinHeap* createMinHeap(int capacity) {
+    MinHeap* heap = (MinHeap*)malloc(sizeof(MinHeap));
+    if (heap == NULL) {
+        printf("  [ERROR] Memory allocation failed!\n");
+        return NULL;
+    }
+    heap->array = (HuffmanNode**)malloc(capacity * sizeof(HuffmanNode*));
+    if (heap->array == NULL) {
+        printf("  [ERROR] Memory allocation failed!\n");
+        free(heap);
+        return NULL;
+    }
+    heap->size = 0;
+    heap->capacity = capacity;
+    return heap;
+}
+
+void swapNodes(HuffmanNode** a, HuffmanNode** b) {
+    HuffmanNode* temp = *a;
+    *a = *b;
+    *b = temp;
+}
+
+void minHeapify(MinHeap* heap, int index) {
+    int smallest = index;
+    int left = 2 * index + 1;
+    int right = 2 * index + 2;
+
+    if (left < heap->size && heap->array[left]->frequency < heap->array[smallest]->frequency)
+        smallest = left;
+    if (right < heap->size && heap->array[right]->frequency < heap->array[smallest]->frequency)
+        smallest = right;
+
+    if (smallest != index) {
+        swapNodes(&heap->array[smallest], &heap->array[index]);
+        minHeapify(heap, smallest);
+    }
+}
+
+int isSizeOne(MinHeap* heap) {
+    return heap->size == 1;
+}
+
+HuffmanNode* extractMin(MinHeap* heap) {
+    if (heap->size <= 0) return NULL;
+    HuffmanNode* temp = heap->array[0];
+    heap->array[0] = heap->array[heap->size - 1];
+    heap->size--;
+    minHeapify(heap, 0);
+    return temp;
+}
+
+void insertMinHeap(MinHeap* heap, HuffmanNode* node) {
+    heap->size++;
+    int i = heap->size - 1;
+    while (i && node->frequency < heap->array[(i - 1) / 2]->frequency) {
+        heap->array[i] = heap->array[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    heap->array[i] = node;
+}
+
+void buildMinHeap(MinHeap* heap) {
+    int n = heap->size - 1;
+    for (int i = (n - 1) / 2; i >= 0; i--)
+        minHeapify(heap, i);
+}
+
+HuffmanNode* buildHuffmanTree(int freq[]) {
+    int count = 0;
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (freq[i] > 0) count++;
+    }
+
+    if (count == 0) return NULL;
+
+    if (count == 1) {
+        for (int i = 0; i < MAX_CHARS; i++) {
+            if (freq[i] > 0) {
+                HuffmanNode* node = createNode((char)i, freq[i]);
+                if (node == NULL) return NULL;
+                HuffmanNode* parent = createNode('\0', freq[i]);
+                if (parent == NULL) {
+                    freeTree(node);
+                    return NULL;
+                }
+                parent->left = node;
+                return parent;
+            }
+        }
+    }
+
+    MinHeap* heap = createMinHeap(count);
+    if (heap == NULL) return NULL;
+
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (freq[i] > 0) {
+            HuffmanNode* node = createNode((char)i, freq[i]);
+            if (node == NULL) {
+                for (int j = 0; j < heap->size; j++) {
+                    freeTree(heap->array[j]);
+                }
+                free(heap->array);
+                free(heap);
+                return NULL;
+            }
+            heap->array[heap->size++] = node;
+        }
+    }
+    buildMinHeap(heap);
+
+    while (!isSizeOne(heap)) {
+        HuffmanNode* left = extractMin(heap);
+        HuffmanNode* right = extractMin(heap);
+        if (left == NULL || right == NULL) {
+            freeTree(left);
+            freeTree(right);
+            for (int j = 0; j < heap->size; j++) {
+                freeTree(heap->array[j]);
+            }
+            free(heap->array);
+            free(heap);
+            return NULL;
+        }
+        HuffmanNode* parent = createNode('\0', left->frequency + right->frequency);
+        if (parent == NULL) {
+            freeTree(left);
+            freeTree(right);
+            for (int j = 0; j < heap->size; j++) {
+                freeTree(heap->array[j]);
+            }
+            free(heap->array);
+            free(heap);
+            return NULL;
+        }
+        parent->left = left;
+        parent->right = right;
+        insertMinHeap(heap, parent);
+    }
+
+    HuffmanNode* root = extractMin(heap);
+    free(heap->array);
+    free(heap);
+    return root;
+}
+
+void generateCodes(HuffmanNode* root, char* code, int depth, CodeEntry codes[]) {
+    if (root == NULL) return;
+
+    if (root->left == NULL && root->right == NULL) {
+        if (depth == 0) {
+            code[0] = '0';
+            depth = 1;
+        }
+        strcpy(codes[(unsigned char)root->data].code, code);
+        codes[(unsigned char)root->data].length = depth;
+        return;
+    }
+
+    if (root->left) {
+        code[depth] = '0';
+        generateCodes(root->left, code, depth + 1, codes);
+    }
+    if (root->right) {
+        code[depth] = '1';
+        generateCodes(root->right, code, depth + 1, codes);
+    }
+}
+
+void freeTree(HuffmanNode* root) {
+    if (root == NULL) return;
+    freeTree(root->left);
+    freeTree(root->right);
+    free(root);
+}
+
+int encodeMessage(const char* message, char* encoded, CodeEntry codes[]) {
+    encoded[0] = '\0';
+    int totalLen = 0;
+
+    for (int i = 0; message[i] != '\0'; i++) {
+        totalLen += codes[(unsigned char)message[i]].length;
+    }
+
+    if (totalLen >= MAX_ENCODED_LEN) {
+        printf("  [ERROR] Encoded message exceeds buffer size (%d).\n", MAX_ENCODED_LEN);
+        return 0;
+    }
+
+    for (int i = 0; message[i] != '\0'; i++) {
+        strcat(encoded, codes[(unsigned char)message[i]].code);
+    }
+    return 1;
+}
+
+int decodeMessage(const char* encoded, HuffmanNode* root, char* decoded) {
+    if (root == NULL || encoded[0] == '\0') {
+        strcpy(decoded, "");
+        return 1;
+    }
+
+    int idx = 0;
+    HuffmanNode* current = root;
+    int processedBits = 0;
+    int totalBits = (int)strlen(encoded);
+
+    if (root->left == NULL && root->right == NULL) {
+        int maxChars = (totalBits < MAX_MSG_LEN - 1) ? totalBits : MAX_MSG_LEN - 1;
+        for (int i = 0; i < maxChars; i++) {
+            decoded[idx++] = root->data;
+        }
+        decoded[idx] = '\0';
+
+        if (totalBits > maxChars) {
+            printf("  [WARNING] Output truncated - exceeded buffer limit\n");
+            return 0;
+        }
+        return 1;
+    }
+
+    for (int i = 0; encoded[i] != '\0' && idx < MAX_MSG_LEN - 1; i++) {
+        processedBits++;
+
+        if (encoded[i] == '0') {
+            if (current->left == NULL) {
+                printf("  [ERROR] Invalid code at position %d\n", i);
+                decoded[idx] = '\0';
+                return 0;
+            }
+            current = current->left;
+        } else if (encoded[i] == '1') {
+            if (current->right == NULL) {
+                printf("  [ERROR] Invalid code at position %d\n", i);
+                decoded[idx] = '\0';
+                return 0;
+            }
+            current = current->right;
+        }
+
+        if (current->left == NULL && current->right == NULL) {
+            decoded[idx++] = current->data;
+            current = root;
+        }
+    }
+    decoded[idx] = '\0';
+
+    if (processedBits < totalBits) {
+        printf("  [ERROR] Output truncated - exceeded buffer limit (%d)\n", MAX_MSG_LEN);
+        return 0;
+    }
+
+    if (current != root) {
+        printf("  [ERROR] Incomplete encoded message (ended mid-code)\n");
+        return 0;
+    }
+
+    return 1;
+}
+
+void displayTree(HuffmanNode* root, int level) {
+    if (root == NULL) return;
+
+    if (root->left == NULL && root->right == NULL) {
+        for (int i = 0; i < level; i++) printf("    ");
+        if (root->data == '\n')
+            printf("  +-- Leaf: '\\n' (freq: %d)\n", root->frequency);
+        else if (root->data == ' ')
+            printf("  +-- Leaf: 'space' (freq: %d)\n", root->frequency);
+        else
+            printf("  +-- Leaf: '%c' (freq: %d)\n", root->data, root->frequency);
+    } else {
+        for (int i = 0; i < level; i++) printf("    ");
+        printf("  +-- Internal (freq: %d)\n", root->frequency);
+        displayTree(root->left, level + 1);
+        displayTree(root->right, level + 1);
+    }
+}
+
+void printCodes(CodeEntry codes[], int freq[]) {
+    printf("\n");
+    printLine(60);
+    printf("|                    HUFFMAN CODES                      |\n");
+    printLine(60);
+    printf("| %-15s | %-10s | %-15s |\n", "Character", "Frequency", "Code");
+    printLine(60);
+
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (freq[i] > 0 && codes[i].length > 0) {
+            char ch = (char)i;
+            if (ch == '\n')
+                printf("| %-15s | %-10d | %-15s |\n", "\\n", freq[i], codes[i].code);
+            else if (ch == ' ')
+                printf("| %-15s | %-10d | %-15s |\n", "space", freq[i], codes[i].code);
+            else
+                printf("| %-15c | %-10d | %-15s |\n", ch, freq[i], codes[i].code);
+        }
+    }
+    printLine(60);
+}
+
+void printHeader(const char* title) {
+    printf("\n");
+    printLine(60);
+    printf("| %-58s |\n", title);
+    printLine(60);
+}
+
+void clearInputBuffer() {
+    int c;
+    while ((c = getchar()) != '\n' && c != EOF) { }
+}
+
+void calculateCompression(const char* original, const char* encoded) {
+    int originalSize = (int)strlen(original) * 8;
+    int compressedSize = (int)strlen(encoded);
+    double ratio = (compressedSize * 100.0) / originalSize;
+
+    printf("\n");
+    printLine(60);
+    printf("|               COMPRESSION STATISTICS                 |\n");
+    printLine(60);
+    printf("  Original size (bits): %d\n", originalSize);
+    printf("  Compressed size (bits): %d\n", compressedSize);
+    printf("  Compression ratio: %.2f%%\n", ratio);
+    printf("  Bits saved: %d bits\n", originalSize - compressedSize);
+
+    if (ratio < 100)
+        printf("  [SUCCESS] Size reduced by %.2f%%\n", 100 - ratio);
+    else
+        printf("  [INFO] No significant compression achieved.\n");
+
+    printf("\n  [NOTE] Theoretical bit-level compression shown.\n");
+    printf("  The actual transmitted data includes the code table.\n");
+}
+
+// ============================================
+// SENDER MODE
+// ============================================
+
+void senderMode() {
+    pageTransition("SENDER MODE");
+
+    char message[MAX_MSG_LEN];
+    printf("  Enter your secret message (max %d chars): ", MAX_MSG_LEN - 1);
+    if (fgets(message, MAX_MSG_LEN, stdin) != NULL) {
+        size_t len = strlen(message);
+        if (len > 0 && message[len - 1] == '\n') {
+            message[len - 1] = '\0';
+        }
+    }
+
+    if (strlen(message) == 0) {
+        printf("\n  [ERROR] Empty message detected!\n");
+        printf("  Press Enter to continue...");
+        getchar();
+        return;
+    }
+
+    int freq[MAX_CHARS] = { 0 };
+    for (int i = 0; message[i] != '\0'; i++)
+        freq[(unsigned char)message[i]]++;
+
+    HuffmanNode* root = buildHuffmanTree(freq);
+    if (root == NULL) {
+        printf("  [ERROR] Failed to build Huffman tree.\n");
+        printf("  Press Enter to continue...");
+        getchar();
+        return;
+    }
+
+    CodeEntry codes[MAX_CHARS] = { 0 };
+    char code[MAX_CODE_LEN] = { 0 };
+    generateCodes(root, code, 0, codes);
+
+    char encoded[MAX_ENCODED_LEN] = { 0 };
+    int encodeResult = encodeMessage(message, encoded, codes);
+
+    if (!encodeResult) {
+        freeTree(root);
+        printf("  Press Enter to continue...");
+        getchar();
+        return;
+    }
+
+    printf("\n  [SUCCESS] Encoding successful!\n");
+    printf("  Original Message: %s\n", message);
+    printf("  Encoded Message (Binary): %s\n", encoded);
+    printf("  Encoded Length: %zu bits\n", strlen(encoded));
+
+    printCodes(codes, freq);
+
+    printf("\n");
+    printLine(60);
+    printf("|                  HUFFMAN TREE STRUCTURE              |\n");
+    printLine(60);
+    displayTree(root, 0);
+
+    calculateCompression(message, encoded);
+
+    printf("\n");
+    printLine(60);
+    printf("|               DATA TO SEND TO RECEIVER              |\n");
+    printLine(60);
+    int count = 0;
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (freq[i] > 0) count++;
+    }
+    printf("  Unique characters: %d\n", count);
+
+    printf("\n  Huffman Codes (Character -> Code):\n");
+    for (int i = 0; i < MAX_CHARS; i++) {
+        if (freq[i] > 0 && codes[i].length > 0) {
+            if (i == '\n')
+                printf("     \\n -> %s\n", codes[i].code);
+            else if (i == ' ')
+                printf("     space -> %s\n", codes[i].code);
+            else
+                printf("     %c -> %s\n", i, codes[i].code);
+        }
+    }
+
+    printf("\n  Encoded Message:\n  %s\n", encoded);
+    printf("\n  [TIP] Copy these details to share with the receiver.\n");
+
+    freeTree(root);
+    printf("\n  Press Enter to continue...");
+    getchar();
+}
+
+// ============================================
+// RECEIVER MODE
+// ============================================
+
+void receiverMode() {
+    pageTransition("RECEIVER MODE");
+
+    int numChars = safeScanfInt("  How many unique characters were encoded? (1-256): ", 1, MAX_CHARS);
+
+    printf("\n  Enter the Huffman codes (character code):\n");
+    printf("  Format: character code (e.g., 'a 101')\n");
+    printf("  For special: '\\n' for newline, 'space' for space\n");
+
+    CodeEntry codes[MAX_CHARS] = { 0 };
+    int charUsed[MAX_CHARS] = { 0 };
+
+    for (int i = 0; i < numChars; i++) {
+        char input[20], code[MAX_CODE_LEN];
+        int validInput = 0;
+
+        while (!validInput) {
+            printf("  Code %d: ", i + 1);
+            if (scanf("%19s %255s", input, code) == 2) {
+                int valid = 1;
+                for (int j = 0; code[j] != '\0'; j++) {
+                    if (code[j] != '0' && code[j] != '1') {
+                        printf("  [ERROR] Code must contain only 0 and 1. Found '%c'\n", code[j]);
+                        valid = 0;
+                        break;
+                    }
+                }
+                if (valid) {
+                    validInput = 1;
+                }
+            } else {
+                printf("  [ERROR] Invalid format. Use: 'character code'\n");
+                clearInputBuffer();
+            }
+        }
+
+        char ch;
+        if (strcmp(input, "\\n") == 0)
+            ch = '\n';
+        else if (strcmp(input, "space") == 0)
+            ch = ' ';
+        else if (strlen(input) == 1)
+            ch = input[0];
+        else {
+            printf("  [ERROR] Invalid character input '%s'\n", input);
+            i--;
+            continue;
+        }
+
+        if (charUsed[(unsigned char)ch]) {
+            printf("  [ERROR] Duplicate character '%c' entered!\n", ch);
+            i--;
+            continue;
+        }
+
+        int duplicateCode = 0;
+        for (int j = 0; j < MAX_CHARS; j++) {
+            if (j != (unsigned char)ch && codes[j].length > 0) {
+                if (strcmp(codes[j].code, code) == 0) {
+                    printf("  [ERROR] Code '%s' already used for '%c'\n", code, (char)j);
+                    duplicateCode = 1;
+                    break;
+                }
+            }
+        }
+        if (duplicateCode) {
+            i--;
+            continue;
+        }
+
+        strcpy(codes[(unsigned char)ch].code, code);
+        codes[(unsigned char)ch].length = (int)strlen(code);
+        charUsed[(unsigned char)ch] = 1;
+    }
+
+    clearInputBuffer();
+
+    char encoded[MAX_ENCODED_LEN];
+    safeFgets(encoded, MAX_ENCODED_LEN, "\n  Enter the encoded message (binary string): ");
+
+    for (int i = 0; encoded[i] != '\0'; i++) {
+        if (encoded[i] != '0' && encoded[i] != '1') {
+            printf("  [ERROR] Invalid character '%c' (only 0 and 1)\n", encoded[i]);
+            printf("  Press Enter to continue...");
+            getchar();
+            return;
+        }
+    }
+
+    HuffmanNode* root = rebuildTreeFromCodes(codes, numChars);
+    if (root == NULL) {
+        printf("  [ERROR] Failed to rebuild decoding tree.\n");
+        printf("  Press Enter to continue...");
+        getchar();
+        return;
+    }
+
+    char decoded[MAX_MSG_LEN] = { 0 };
+    int decodeSuccess = decodeMessage(encoded, root, decoded);
+
+    if (decodeSuccess) {
+        printf("\n  [SUCCESS] Decoding complete!\n");
+        printf("  Encoded Message: %s\n", encoded);
+        printf("  Decoded Message: %s\n", decoded);
+    } else {
+        printf("\n  [ERROR] Decoding failed! Check your input.\n");
+    }
+
+    printf("\n");
+    printLine(60);
+    printf("|               REBUILT HUFFMAN TREE                  |\n");
+    printLine(60);
+    displayTree(root, 0);
+
+    freeTree(root);
+    printf("\n  Press Enter to continue...");
+    getchar();
+}
+
+// ============================================
+// COMPARISON MODE
+// ============================================
+
+void comparisonMode() {
+    pageTransition("COMPARISON MODE");
+
+    printf("\n  This mode compares Huffman Coding with other methods.\n\n");
+
+    printf("  1. HUFFMAN CODING:\n");
+    printf("     - Uses variable-length codes based on frequency\n");
+    printf("     - Optimal prefix coding (no code is prefix of another)\n");
+    printf("     - Time Complexity: O(n log n)\n");
+    printf("     - Space Complexity: O(n)\n");
+    printf("     - Best for: Text with varying character frequencies\n\n");
+
+    printf("  2. FIXED-LENGTH CODING (ASCII):\n");
+    printf("     - Uses 8 bits for every character\n");
+    printf("     - Simple but inefficient\n");
+    printf("     - Time Complexity: O(n)\n");
+    printf("     - Space Complexity: O(1)\n");
+    printf("     - Best for: Simple storage without compression\n\n");
+
+    printf("  3. RUN-LENGTH ENCODING (RLE):\n");
+    printf("     - Replaces consecutive repeated characters with count+char\n");
+    printf("     - Time Complexity: O(n)\n");
+    printf("     - Space Complexity: O(1)\n");
+    printf("     - Best for: Data with many repetitions\n\n");
+
+    printLine(60);
+    printf("|          WHY HUFFMAN IS BETTER FOR THIS PROJECT      |\n");
+    printLine(60);
+    printf("  - Provides optimal compression for text\n");
+    printf("  - Adapts to the specific message\n");
+    printf("  - Lossless compression technique\n");
+    printf("  - More efficient than fixed-length for English text\n");
+
+    printf("\n  DEMONSTRATION WITH SAMPLE:\n");
+    printf("  Message: 'hello world'\n");
+    printf("  ASCII Fixed-length: 88 bits (11 chars x 8 bits)\n");
+    printf("  Huffman Coding: ~36 bits (varies by frequencies)\n");
+    printf("  Savings: ~59%% smaller!\n");
+
+    printf("\n  [TIP] Try Sender Mode to see actual compression.\n");
+    printf("\n  Press Enter to continue...");
+    getchar();
+}
+
+// ============================================
+// MAIN MENU
+// ============================================
+
+void displayMainMenu() {
+    CLEAR_SCREEN();
+    printf("\n");
+    printLine(60);
+    printf("|  Welcome, %-49s |\n", currentUser.username);
+    printLine(60);
+    printf("|                    HIDE YOUR MESSAGE                   |\n");
+    printf("|                      MAIN MENU                        |\n");
+    printLine(60);
+    printf("|  1. Sender Mode (Encode Message)                      |\n");
+    printf("|  2. Receiver Mode (Decode Message)                    |\n");
+    printf("|  3. Comparison Mode (Huffman vs Others)               |\n");
+    printf("|  4. Logout & Exit                                     |\n");
+    printLine(60);
+}
+
+// ============================================
+// MAIN FUNCTION
+// ============================================
+
+int main() {
+    displayWelcomeBanner();
+
+    if (!loginSystem()) {
+        printf("\n  [ERROR] Login failed. Exiting...\n");
+        return 1;
+    }
+
+    while (1) {
+        displayMainMenu();
+        int choice = safeScanfInt("\n  Enter your choice (1-4): ", 1, 4);
+
+        switch (choice) {
+        case 1:
+            senderMode();
+            break;
+        case 2:
+            receiverMode();
+            break;
+        case 3:
+            comparisonMode();
+            break;
+        case 4:
+            CLEAR_SCREEN();
+            printf("\n");
+            printLine(60);
+            printf("|          Thank you for using Hide Your Message!      |\n");
+            printLine(60);
+            printf("|                    PROJECT BY -                      |\n");
+            printf("|  Easin Farhad Rishad (252-15-753)                    |\n");
+            printf("|  Abdullah Al Jihad (252-15-733)                      |\n");
+            printf("|  Musa Kally Mullah (252-15-756)                      |\n");
+            printf("|  Sneha Hazra (252-15-907)                            |\n");
+            printf("|  Ranggon Saha Riti (252-15-787)                      |\n");
+            printLine(60);
+            printf("|         Logged out successfully!                     |\n");
+            printLine(60);
+            printf("\n");
+            return 0;
+        }
+    }
+
+    return 0;
+}
